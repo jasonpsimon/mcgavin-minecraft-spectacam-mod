@@ -2,6 +2,7 @@ package net.reseraph.spectacam.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
 import net.fabricmc.loader.api.FabricLoader;
 import net.reseraph.spectacam.SpectaCam;
 
@@ -119,23 +120,62 @@ public class SpectaCamConfig {
     }
 
     public static void load() {
+        boolean parseFailed = false;
         if (Files.exists(CONFIG_PATH)) {
             try (Reader r = Files.newBufferedReader(CONFIG_PATH)) {
                 SpectaCamConfig loaded = GSON.fromJson(r, SpectaCamConfig.class);
                 if (loaded != null) INSTANCE = loaded;
-            } catch (IOException e) {
+            } catch (IOException | JsonParseException e) {
                 SpectaCam.LOGGER.warn("[SpectaCam] Failed to read config, using defaults: {}", e.getMessage());
                 INSTANCE = new SpectaCamConfig();
+                parseFailed = true;
             }
         }
-        save(); // write defaults / fill any missing fields
+        INSTANCE.sanitize();
+        if (!parseFailed) {
+            save(); // write defaults / fill any missing fields without overwriting malformed edits
+        }
     }
 
     public static void save() {
-        try (Writer w = Files.newBufferedWriter(CONFIG_PATH)) {
-            GSON.toJson(INSTANCE, w);
+        INSTANCE.sanitize();
+        try {
+            if (CONFIG_PATH.getParent() != null) {
+                Files.createDirectories(CONFIG_PATH.getParent());
+            }
+            try (Writer w = Files.newBufferedWriter(CONFIG_PATH)) {
+                GSON.toJson(INSTANCE, w);
+            }
         } catch (IOException e) {
             SpectaCam.LOGGER.warn("[SpectaCam] Failed to save config: {}", e.getMessage());
         }
+    }
+
+    /** Clamps loaded/edited values to safe finite ranges so bad JSON cannot diverge or freeze the camera. */
+    public void sanitize() {
+        orbitRadius               = clampFinite(orbitRadius,               3f,     30f,    8f);
+        orbitSpeed                = clampFinite(orbitSpeed,               -30f,    30f,    0.5f);
+        thirdPersonDistance       = clampFinite(thirdPersonDistance,       2f,     20f,    5f);
+        zoomStep                  = clampFinite(zoomStep,                  0.1f,   20f,    1f);
+        smoothing                 = clampFinite(smoothing,                 0.01f,  1.0f,   0.15f);
+        transitionSmoothing       = clampFinite(transitionSmoothing,       0.005f, 1.0f,   0.04f);
+        transitionRampTicks       = Math.max(1, Math.min(600, transitionRampTicks));
+        idleHeightMin             = clampFinite(idleHeightMin,            -64f,    512f,   140f);
+        idleHeightMax             = clampFinite(idleHeightMax,             idleHeightMin, 512f, Math.max(idleHeightMin, 160f));
+        idleMoveSpeed             = clampFinite(idleMoveSpeed,             0f,     5f,     0.25f);
+        idleYawLerpRate           = clampFinite(idleYawLerpRate,           0f,     0.05f,  0.0001f);
+        idleDirectionChangeMinSec = clampFinite(idleDirectionChangeMinSec, 1f,     3600f,  45f);
+        idleDirectionChangeMaxSec = clampFinite(idleDirectionChangeMaxSec, idleDirectionChangeMinSec, 3600f, Math.max(idleDirectionChangeMinSec, 150f));
+        idleDirectionChangeMinDeg = clampFinite(idleDirectionChangeMinDeg, 0f,     180f,   5f);
+        idleDirectionChangeMaxDeg = clampFinite(idleDirectionChangeMaxDeg, idleDirectionChangeMinDeg, 180f, Math.max(idleDirectionChangeMinDeg, 35f));
+        idleHeightOscillation     = clampFinite(idleHeightOscillation,     0f,     100f,   15f);
+        idlePitchBase             = clampFinite(idlePitchBase,            -89f,    89f,    20f);
+        idlePitchOscillation      = clampFinite(idlePitchOscillation,      0f,     89f,    12f);
+        defaultTarget             = (defaultTarget != null) ? defaultTarget.trim() : "";
+    }
+
+    private static float clampFinite(float value, float min, float max, float fallback) {
+        if (!Float.isFinite(value)) return fallback;
+        return Math.max(min, Math.min(max, value));
     }
 }

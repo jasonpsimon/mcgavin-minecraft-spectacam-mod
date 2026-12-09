@@ -38,12 +38,12 @@ dependencies {
 }
 
 processResources {
-    def mcCompat = "~${project.minecraft_version.replaceAll(/\.[0-9]+$/, '')}"
+    def mcCompat = project.findProperty('mc_compat') ?: "~${project.minecraft_version}"
     def javaMajor = project.findProperty('deps.java') ?: '21'
     inputs.property "version", project.version
     inputs.property "mc_compat", mcCompat
     inputs.property "java_major", javaMajor
-    filesMatching("fabric.mod.json") {
+    filesMatching(["fabric.mod.json", "spectacam.mixins.json"]) {
         expand "version": project.version,
                "mc_compat": mcCompat,
                "java_major": javaMajor
@@ -51,7 +51,6 @@ processResources {
 }
 
 def javaMajor = (project.findProperty('deps.java') ?: '21').toInteger()
-def javaVersion = JavaVersion.toVersion(javaMajor)
 
 tasks.withType(JavaCompile).configureEach {
     it.options.release = javaMajor

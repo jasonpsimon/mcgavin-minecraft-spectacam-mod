@@ -12,8 +12,11 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 //?}
 
+import net.reseraph.spectacam.camera.CameraMode;
 import net.reseraph.spectacam.util.SpectaCamText;
 import org.lwjgl.glfw.GLFW;
+
+import java.util.Locale;
 
 /**
  * Registers SpectaCam keybinds and processes them each tick.
@@ -93,16 +96,16 @@ public class KeyBindings {
 
         while (zoomIn.consumeClick()) {
             SpectaCam.cameraController.adjustZoom(-1f);
-            sendHUD(client, "Zoom in  (r=" + String.format("%.1f", SpectaCam.cameraController.getOrbitRadius()) + ")");
+            sendHUD(client, "Zoom in  (" + formatZoom() + ")");
         }
 
         while (zoomOut.consumeClick()) {
             SpectaCam.cameraController.adjustZoom(1f);
-            sendHUD(client, "Zoom out (r=" + String.format("%.1f", SpectaCam.cameraController.getOrbitRadius()) + ")");
+            sendHUD(client, "Zoom out (" + formatZoom() + ")");
         }
 
         while (clearTarget.consumeClick()) {
-            SpectaCam.cameraController.setTarget(null);
+            SpectaCam.cameraController.stopSpectating();
             sendHUD(client, "Stopped — target cleared");
         }
     }
@@ -121,16 +124,16 @@ public class KeyBindings {
 
         while (zoomIn.wasPressed()) {
             SpectaCam.cameraController.adjustZoom(-1f);
-            sendHUD(client, "Zoom in  (r=" + String.format("%.1f", SpectaCam.cameraController.getOrbitRadius()) + ")");
+            sendHUD(client, "Zoom in  (" + formatZoom() + ")");
         }
 
         while (zoomOut.wasPressed()) {
             SpectaCam.cameraController.adjustZoom(1f);
-            sendHUD(client, "Zoom out (r=" + String.format("%.1f", SpectaCam.cameraController.getOrbitRadius()) + ")");
+            sendHUD(client, "Zoom out (" + formatZoom() + ")");
         }
 
         while (clearTarget.wasPressed()) {
-            SpectaCam.cameraController.setTarget(null);
+            SpectaCam.cameraController.stopSpectating();
             sendHUD(client, "Stopped — target cleared");
         }
     }
@@ -141,4 +144,11 @@ public class KeyBindings {
         }
     }
     //?}
+
+    private static String formatZoom() {
+        if (SpectaCam.cameraController.getMode() == CameraMode.THIRD_PERSON) {
+            return String.format(Locale.ROOT, "d=%.1f", SpectaCam.cameraController.getThirdPersonDistance());
+        }
+        return String.format(Locale.ROOT, "r=%.1f", SpectaCam.cameraController.getOrbitRadius());
+    }
 }
