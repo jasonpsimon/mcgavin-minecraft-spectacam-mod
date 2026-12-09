@@ -27,7 +27,7 @@ public class OrbitCameraController {
     private float yaw = 0f;
 
     public OrbitCameraController(float initialRadius) {
-        this.radius = initialRadius;
+        this.radius = Math.max(3f, Math.min(30f, Float.isFinite(initialRadius) ? initialRadius : 8f));
     }
 
     /**

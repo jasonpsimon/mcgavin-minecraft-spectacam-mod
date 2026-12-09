@@ -3,5 +3,6 @@
   "key.spectacam.zoom_in":    "SpectaCam: Zoom In",
   "key.spectacam.zoom_out":   "SpectaCam: Zoom Out",
   "key.spectacam.clear_target": "SpectaCam: Clear Target",
-  "category.spectacam": "SpectaCam"
+  "category.spectacam": "SpectaCam",
+  "key.category.spectacam.camera": "SpectaCam"
 }

@@ -100,13 +100,13 @@ public abstract class CameraMixin {
         double ix   = prev.x + (curr.x - prev.x) * td;
         double iy   = prev.y + (curr.y - prev.y) * td;
         double iz   = prev.z + (curr.z - prev.z) * td;
-        float  iyaw = lerpAngle(ctrl.prevCameraYaw,   ctrl.cameraYaw,   td);
-        float  ipit = lerpAngle(ctrl.prevCameraPitch, ctrl.cameraPitch, td);
+        float  iyaw = SpectatorCameraController.lerpAngle(ctrl.prevCameraYaw,   ctrl.cameraYaw,   td);
+        float  ipit = SpectatorCameraController.lerpAngle(ctrl.prevCameraPitch, ctrl.cameraPitch, td);
 
         setPosition(ix, iy, iz);
         setRotation(iyaw, ipit);
 
-        this.detached = (ctrl.getMode() != CameraMode.FIRST_PERSON);
+        this.detached = (ctrl.getMode() != CameraMode.FIRST_PERSON || ctrl.isIdle());
     }*/
     //?} else {
     @Inject(method = "update", at = @At("RETURN"))
@@ -136,25 +136,17 @@ public abstract class CameraMixin {
         double  ix   = prev.x + (curr.x - prev.x) * td;
         double  iy   = prev.y + (curr.y - prev.y) * td;
         double  iz   = prev.z + (curr.z - prev.z) * td;
-        float   iyaw = lerpAngle(ctrl.prevCameraYaw,   ctrl.cameraYaw,   td);
-        float   ipit = lerpAngle(ctrl.prevCameraPitch, ctrl.cameraPitch, td);
+        float   iyaw = SpectatorCameraController.lerpAngle(ctrl.prevCameraYaw,   ctrl.cameraYaw,   td);
+        float   ipit = SpectatorCameraController.lerpAngle(ctrl.prevCameraPitch, ctrl.cameraPitch, td);
 
         setPos(ix, iy, iz);
         setRotation(iyaw, ipit);
 
         // Flip Minecraft's third-person flag so WorldRenderer stops culling
         // the camera-focused entity when SpectaCam is pulling the camera away
-        // from the target's eye position. First-person mode keeps the vanilla
-        // "you are inside them, hide their face" behavior.
-        this.thirdPerson = (ctrl.getMode() != CameraMode.FIRST_PERSON);
+        // from the target's eye position (or drifting in idle mode). First-person
+        // tracking keeps the vanilla "you are inside them, hide their face" behavior.
+        this.thirdPerson = (ctrl.getMode() != CameraMode.FIRST_PERSON || ctrl.isIdle());
     }
     //?}
-
-    /** Shortest-path angle lerp; matches SpectatorCameraController.lerpAngle. */
-    private static float lerpAngle(float from, float to, float t) {
-        float diff = to - from;
-        while (diff >  180f) diff -= 360f;
-        while (diff < -180f) diff += 360f;
-        return from + diff * t;
-    }
 }

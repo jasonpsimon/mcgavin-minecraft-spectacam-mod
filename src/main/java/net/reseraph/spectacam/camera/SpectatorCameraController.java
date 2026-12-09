@@ -120,7 +120,7 @@ public class SpectatorCameraController {
      */
     private static final int IDLE_GRACE_TICKS = 60;
     /** How often to re-scan the player list when we have no cached entity. */
-    private static final int CHECK_INTERVAL   = 100;
+    private static final int CHECK_INTERVAL   = 10;
 
     // ── Re-attach retry ───────────────────────────────────────────────────────
     /** Attempts #1..N are spaced at this interval while the target is missing. */
@@ -142,6 +142,9 @@ public class SpectatorCameraController {
      *  has a chance to land on the server before we tell it to attach. */
     private int    pendingSpectateTicks = 0;
     private String pendingSpectateName  = null;
+
+    /** Last observed ClientWorld/ClientLevel instance — used to detect disconnects & dimension changes. */
+    private Object lastWorld = null;
 
     /** The live player entity we're tracking. null when lost/dead. */
     //? if >=26 {
@@ -177,10 +180,19 @@ public class SpectatorCameraController {
         }
 
         //? if >=26 {
-        /*if (!active || targetName == null || client.level == null) {*/
+        /*Object currentWorld = client.level;*/
         //?} else {
-        if (!active || targetName == null || client.world == null) {
+        Object currentWorld = client.world;
         //?}
+
+        // Reset world-bound state whenever we disconnect, switch servers, or change dimensions
+        // so we never keep a stale PlayerEntity or lerp across unrelated dimension coordinates.
+        if (currentWorld != lastWorld) {
+            lastWorld = currentWorld;
+            resetWorldState();
+        }
+
+        if (!active || targetName == null || currentWorld == null) {
             overrideCamera = false;
             return;
         }
@@ -188,24 +200,27 @@ public class SpectatorCameraController {
         // ── Step 1: Validate / refresh cached target ─────────────────────────
         if (cachedTarget != null && (!cachedTarget.isAlive() || cachedTarget.isRemoved())) {
             cachedTarget = null;
+            checkTicker = CHECK_INTERVAL; // scan immediately on loss
         }
 
         // If we have no cached target, rescan every CHECK_INTERVAL ticks.
-        checkTicker++;
-        if (cachedTarget == null && checkTicker >= CHECK_INTERVAL) {
-            checkTicker = 0;
-            //? if >=26 {
-            /*cachedTarget = client.level.players().stream()
-                    .filter(p -> p.getName().getString().equalsIgnoreCase(targetName))
-                    .filter(p -> p.isAlive() && !p.isRemoved())
-                    .map(p -> (Player) p)
-                    .findFirst().orElse(null);*/
-            //?} else {
-            cachedTarget = client.world.getPlayers().stream()
-                    .filter(p -> p.getName().getString().equalsIgnoreCase(targetName))
-                    .filter(p -> p.isAlive() && !p.isRemoved())
-                    .findFirst().orElse(null);
-            //?}
+        if (cachedTarget == null) {
+            checkTicker++;
+            if (checkTicker >= CHECK_INTERVAL) {
+                checkTicker = 0;
+                //? if >=26 {
+                /*cachedTarget = client.level.players().stream()
+                        .filter(p -> p.getName().getString().equalsIgnoreCase(targetName))
+                        .filter(p -> p.isAlive() && !p.isRemoved())
+                        .map(p -> (Player) p)
+                        .findFirst().orElse(null);*/
+                //?} else {
+                cachedTarget = client.world.getPlayers().stream()
+                        .filter(p -> p.getName().getString().equalsIgnoreCase(targetName))
+                        .filter(p -> p.isAlive() && !p.isRemoved())
+                        .findFirst().orElse(null);
+                //?}
+            }
         }
 
         // ── Step 2: Compute raw target position based on state ───────────────
@@ -221,31 +236,34 @@ public class SpectatorCameraController {
             // ── TRACKING — we have a live player ─────────────────────────────
             boolean wasMissing = missingTickCount >= IDLE_GRACE_TICKS;
 
-            if (!everLocated) {
-                // First-ever acquisition: seed smooth state AT the target so we
-                // don't lerp from Vec3d.ZERO into the world.
+            if (wasMissing) {
+                // Coming back from idle/offline (whether previously located or not):
+                // always reset idle so the next loss seeds cleanly, and rubber-band
+                // from the existing smooth state rather than hard-snapping.
+                orbit.reset();
+                idle.reset();
+                transitionTicks = Math.max(transitionTicks, SpectaCamConfig.get().transitionRampTicks);
+                sendHUD(client, everLocated
+                        ? "§aRe-attached to §e" + targetName
+                        : "§aAttached to §e" + targetName);
+                everLocated = true;
+            } else if (!everLocated) {
+                // First-ever acquisition before idle ever engaged: seed smooth state
+                // AT the target so we don't lerp from Vec3d.ZERO into the world.
                 //? if >=26 {
                 /*Vec3 tp       = cachedTarget.getEyePosition(1.0f);
                 smoothPos     = tp;
                 smoothPitch   = cachedTarget.getXRot();
-                smoothYaw     = cachedTarget.getYRot();*/
+                smoothYaw     = wrapDegrees(cachedTarget.getYRot());*/
                 //?} else {
                 Vec3d tp      = cachedTarget.getCameraPosVec(1.0f);
                 smoothPos     = tp;
                 smoothPitch   = cachedTarget.getPitch();
-                smoothYaw     = cachedTarget.getYaw();
+                smoothYaw     = wrapDegrees(cachedTarget.getYaw());
                 //?}
                 smoothInitialized = true;
                 everLocated   = true;
                 sendHUD(client, "§aAttached to §e" + targetName);
-            } else if (wasMissing) {
-                // Coming back from idle/offline: begin a rubbery transition.
-                // Crucially we do NOT reset smoothInitialized — the existing
-                // smoothed state is what we lerp FROM, giving the rubber-band.
-                orbit.reset();
-                idle.reset();
-                transitionTicks = Math.max(transitionTicks, SpectaCamConfig.get().transitionRampTicks);
-                sendHUD(client, "§aRe-attached to §e" + targetName);
             }
 
             missingTickCount   = 0;
@@ -266,14 +284,14 @@ public class SpectatorCameraController {
                     //?}
                 }
                 case THIRD_PERSON -> {
-                    float[] tp = computeThirdPerson(cachedTarget);
+                    double[] tp = computeThirdPerson(cachedTarget);
                     //? if >=26 {
                     /*targetPos   = new Vec3(tp[0], tp[1], tp[2]);*/
                     //?} else {
                     targetPos   = new Vec3d(tp[0], tp[1], tp[2]);
                     //?}
-                    targetYaw   = tp[3];
-                    targetPitch = tp[4];
+                    targetYaw   = (float) tp[3];
+                    targetPitch = (float) tp[4];
                 }
                 case ORBIT -> {
                     orbit.tick(cachedTarget, cfg.orbitSpeed);
@@ -293,27 +311,34 @@ public class SpectatorCameraController {
             missingTickCount++;
 
             if (missingTickCount == IDLE_GRACE_TICKS) {
-                // Seed idle at an appropriate world position.
+                // Seed idle at an appropriate world position and current heading.
+                float seedYaw;
                 //? if >=26 {
                 /*Vec3 seed;
                 if (everLocated) {
-                    seed = cameraPos;
+                    seed    = cameraPos;
+                    seedYaw = cameraYaw;
                 } else if (client.player != null) {
-                    seed = client.player.getEyePosition(1.0f);
+                    seed    = client.player.getEyePosition(1.0f);
+                    seedYaw = client.player.getYRot();
                 } else {
-                    seed = Vec3.ZERO;
+                    seed    = Vec3.ZERO;
+                    seedYaw = 0f;
                 }*/
                 //?} else {
                 Vec3d seed;
                 if (everLocated) {
-                    seed = cameraPos;
+                    seed    = cameraPos;
+                    seedYaw = cameraYaw;
                 } else if (client.player != null) {
-                    seed = client.player.getCameraPosVec(1.0f);
+                    seed    = client.player.getCameraPosVec(1.0f);
+                    seedYaw = client.player.getYaw();
                 } else {
-                    seed = Vec3d.ZERO;
+                    seed    = Vec3d.ZERO;
+                    seedYaw = 0f;
                 }
                 //?}
-                idle.initAt(seed);
+                idle.initAt(seed, seedYaw);
 
                 // Ensure smooth state has a sensible starting point if we've
                 // never published a camera position yet.
@@ -321,10 +346,10 @@ public class SpectatorCameraController {
                     smoothPos   = seed;
                     //? if >=26 {
                     /*smoothPitch = client.player != null ? client.player.getXRot() : 0f;
-                    smoothYaw   = client.player != null ? client.player.getYRot() : 0f;*/
+                    smoothYaw   = wrapDegrees(seedYaw);*/
                     //?} else {
                     smoothPitch = client.player != null ? client.player.getPitch() : 0f;
-                    smoothYaw   = client.player != null ? client.player.getYaw()   : 0f;
+                    smoothYaw   = wrapDegrees(seedYaw);
                     //?}
                     smoothInitialized = true;
                 }
@@ -379,12 +404,13 @@ public class SpectatorCameraController {
         float t;
         int rampMax = Math.max(1, cfg.transitionRampTicks);
         if (transitionTicks > 0) {
-            float progress = 1f - (transitionTicks / (float) rampMax); // 0 → 1
+            float progress = Math.max(0f, Math.min(1f, 1f - (transitionTicks / (float) rampMax))); // 0 → 1
             t = cfg.transitionSmoothing + (cfg.smoothing - cfg.transitionSmoothing) * progress;
             transitionTicks--;
         } else {
             t = cfg.smoothing;
         }
+        t = Math.max(0.005f, Math.min(1.0f, Float.isFinite(t) ? t : 0.15f));
 
         smoothPos   = lerpVec(smoothPos, targetPos, t);
         smoothPitch = lerpAngle(smoothPitch, targetPitch, t);
@@ -416,32 +442,34 @@ public class SpectatorCameraController {
     // Camera position computation
     // ─────────────────────────────────────────────────────────────────────────
 
-    /** Returns [x, y, z, yaw, pitch] */
+    /** Returns [x, y, z, yaw, pitch] as doubles to preserve world coordinate precision. */
     //? if >=26 {
-    /*private float[] computeThirdPerson(Player target) {
+    /*private double[] computeThirdPerson(Player target) {
         Vec3 eye   = target.getEyePosition(1.0f);
         float tyaw = target.getYRot();
 
         double rad = Math.toRadians(tyaw);
-        double dx  = -Math.sin(rad) * thirdPersonDistance;
-        double dz  =  Math.cos(rad) * thirdPersonDistance;
+        // Minecraft forward vector is (-sin(yaw), 0, +cos(yaw)), so behind is (+sin, 0, -cos).
+        double dx  =  Math.sin(rad) * thirdPersonDistance;
+        double dz  = -Math.cos(rad) * thirdPersonDistance;
         double dy  =  thirdPersonDistance * 0.4;
 
         Vec3 pos = eye.add(dx, dy, dz);
-        return new float[]{ (float)pos.x, (float)pos.y, (float)pos.z, tyaw + 180f, 18f };
+        return new double[]{ pos.x, pos.y, pos.z, tyaw, 18.0 };
     }*/
     //?} else {
-    private float[] computeThirdPerson(PlayerEntity target) {
+    private double[] computeThirdPerson(PlayerEntity target) {
         Vec3d eye  = target.getCameraPosVec(1.0f);
         float tyaw = target.getYaw();
 
         double rad = Math.toRadians(tyaw);
-        double dx  = -Math.sin(rad) * thirdPersonDistance;
-        double dz  =  Math.cos(rad) * thirdPersonDistance;
+        // Minecraft forward vector is (-sin(yaw), 0, +cos(yaw)), so behind is (+sin, 0, -cos).
+        double dx  =  Math.sin(rad) * thirdPersonDistance;
+        double dz  = -Math.cos(rad) * thirdPersonDistance;
         double dy  =  thirdPersonDistance * 0.4;
 
         Vec3d pos = eye.add(dx, dy, dz);
-        return new float[]{ (float)pos.x, (float)pos.y, (float)pos.z, tyaw + 180f, 18f };
+        return new double[]{ pos.x, pos.y, pos.z, tyaw, 18.0 };
     }
     //?}
 
@@ -467,12 +495,18 @@ public class SpectatorCameraController {
     }
     //?}
 
-    /** Lerp that takes the shortest path around the 360° circle. */
-    private float lerpAngle(float from, float to, float t) {
-        float diff = to - from;
-        while (diff >  180f) diff -= 360f;
-        while (diff < -180f) diff += 360f;
-        return from + diff * t;
+    /** Wraps an angle to (-180, 180] in O(1) time; returns 0 for non-finite inputs. */
+    public static float wrapDegrees(float deg) {
+        if (!Float.isFinite(deg)) return 0f;
+        float wrapped = ((deg % 360f) + 540f) % 360f - 180f;
+        return wrapped == -180f ? 180f : wrapped;
+    }
+
+    /** Lerp that takes the shortest path around the 360° circle, returning a wrapped finite angle. */
+    public static float lerpAngle(float from, float to, float t) {
+        float f = wrapDegrees(from);
+        float diff = wrapDegrees(to - f);
+        return wrapDegrees(f + diff * t);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -514,7 +548,7 @@ public class SpectatorCameraController {
                 sendHUD(client, "§7requested spectator mode…");
             } catch (Exception e) {
                 SpectaCam.LOGGER.warn("[SpectaCam] /gamemode dispatch failed: {}", e.getMessage());
-                sendHUD(client, "§cserver refused /gamemode — need OP?");
+                sendHUD(client, "§cfailed to send /gamemode command");
             }
             pendingSpectateName  = name;
             pendingSpectateTicks = 5;
@@ -537,7 +571,7 @@ public class SpectatorCameraController {
                 sendHUD(client, "§7requested spectator mode…");
             } catch (Exception e) {
                 SpectaCam.LOGGER.warn("[SpectaCam] /gamemode dispatch failed: {}", e.getMessage());
-                sendHUD(client, "§cserver refused /gamemode — need OP?");
+                sendHUD(client, "§cfailed to send /gamemode command");
             }
             // Queue /spectate a few ticks later to give the server time to
             // apply the gamemode change.
@@ -625,30 +659,74 @@ public class SpectatorCameraController {
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * Set or clear the tracked target by name. Does NOT issue any server-side
-     * commands — call {@link #startSpectating(String)} from the command layer
-     * if you want the full spectator + attach flow.
+     * Stops spectating, clears the target, and detaches vanilla's spectator
+     * camera if we are currently in spectator mode attached to another entity.
      */
-    public void setTarget(String name) {
-        this.targetName = (name != null && !name.isBlank()) ? name : null;
-        this.active     = this.targetName != null;
+    public void stopSpectating() {
+        setTarget(null);
+        //? if >=26 {
+        /*Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getConnection() == null || client.player == null) return;
+        GameType gm = (client.gameMode != null) ? client.gameMode.getPlayerMode() : null;
+        if (gm == GameType.SPECTATOR && client.getCameraEntity() != client.player) {
+            try {
+                client.getConnection().sendCommand("spectate");
+            } catch (Exception e) {
+                SpectaCam.LOGGER.warn("[SpectaCam] /spectate detach failed: {}", e.getMessage());
+            }
+        }*/
+        //?} else {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client == null || client.getNetworkHandler() == null || client.player == null) return;
+        GameMode gm = (client.interactionManager != null) ? client.interactionManager.getCurrentGameMode() : null;
+        if (gm == GameMode.SPECTATOR && client.getCameraEntity() != client.player) {
+            try {
+                //? if >=1.19.4 {
+                client.getNetworkHandler().sendChatCommand("spectate");
+                //?} else if (>=1.19) {
+                /*client.player.sendCommand("spectate");*/
+                //?} else {
+                /*client.player.sendChatMessage("/spectate");*/
+                //?}
+            } catch (Exception e) {
+                SpectaCam.LOGGER.warn("[SpectaCam] /spectate detach failed: {}", e.getMessage());
+            }
+        }
+        //?}
+    }
+
+    /** Clears all world- and target-bound state on disconnect from a world/server. */
+    public void onDisconnect() {
+        lastWorld = null;
+        setTarget(null);
+    }
+
+    /** Clears transient world/entity state when changing dimensions without dropping the target name. */
+    private void resetWorldState() {
         orbit.reset();
         idle.reset();
         missingTickCount  = 0;
-        checkTicker       = CHECK_INTERVAL; // force immediate scan on next tick
+        checkTicker       = CHECK_INTERVAL;
         reattachTicker    = 0;
         reattachAttempts  = 0;
         cachedTarget      = null;
         everLocated       = false;
         smoothInitialized = false;
         transitionTicks   = 0;
+        overrideCamera    = false;
+    }
+
+    /**
+     * Set or clear the tracked target by name. Does NOT issue any server-side
+     * commands — call {@link #startSpectating(String)} from the command layer
+     * if you want the full spectator + attach flow.
+     */
+    public void setTarget(String name) {
+        this.targetName = (name != null && !name.isBlank()) ? name.trim() : null;
+        this.active     = this.targetName != null;
+        resetWorldState();
         pendingSpectateTicks = 0;
         pendingSpectateName  = null;
-        // overrideCamera is NOT forced true here — tick() decides once it
-        // has something sensible to publish. This kills the Vec3d.ZERO
-        // teleport that used to happen between command and first target
-        // location.
-        overrideCamera    = false;
     }
 
     public void setMode(CameraMode newMode) {
@@ -664,17 +742,23 @@ public class SpectatorCameraController {
      * delta < 0 → zoom in (closer), delta > 0 → zoom out (further)
      */
     public void adjustZoom(float delta) {
-        float step = SpectaCamConfig.get().zoomStep;
+        SpectaCamConfig cfg = SpectaCamConfig.get();
+        float step = cfg.zoomStep;
         thirdPersonDistance = Math.max(2f, Math.min(20f, thirdPersonDistance + delta * step));
         orbit.adjustRadius(delta * step);
+        // Keep config in sync so /spectacam config save persists zoom changes
+        cfg.thirdPersonDistance = thirdPersonDistance;
+        cfg.orbitRadius = orbit.getRadius();
     }
 
     // ─────────────────────────────────────────────────────────────────────────
     // Accessors
     // ─────────────────────────────────────────────────────────────────────────
 
-    public boolean isActive()     { return active; }
-    public String  getTargetName(){ return targetName; }
-    public CameraMode getMode()   { return mode; }
-    public float  getOrbitRadius(){ return orbit.getRadius(); }
+    public boolean isActive()              { return active; }
+    public boolean isIdle()                { return active && cachedTarget == null && missingTickCount >= IDLE_GRACE_TICKS; }
+    public String  getTargetName()         { return targetName; }
+    public CameraMode getMode()            { return mode; }
+    public float   getOrbitRadius()        { return orbit.getRadius(); }
+    public float   getThirdPersonDistance(){ return thirdPersonDistance; }
 }

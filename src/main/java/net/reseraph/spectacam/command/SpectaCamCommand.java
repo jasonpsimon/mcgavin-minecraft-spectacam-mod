@@ -35,6 +35,8 @@ import net.reseraph.spectacam.camera.CameraMode;
 import net.reseraph.spectacam.config.SpectaCamConfig;
 import net.reseraph.spectacam.util.SpectaCamText;
 
+import java.util.Locale;
+
 /**
  * Registers the /spectacam client command tree.
  *
@@ -148,7 +150,7 @@ public class SpectaCamCommand {
                 // ── /spectacam stop ──────────────────────────────────────
                 .then(lit("stop")
                     .executes(ctx -> {
-                        SpectaCam.cameraController.setTarget(null);
+                        SpectaCam.cameraController.stopSpectating();
                         ctx.getSource().sendFeedback(
                             SpectaCamText.lit("§b[SpectaCam]§r Stopped spectating."));
                         return 1;
@@ -188,12 +190,14 @@ public class SpectaCamCommand {
                     .then(lit("in")
                         .executes(ctx -> {
                             SpectaCam.cameraController.adjustZoom(-1f);
+                            sendZoomFeedback(ctx.getSource());
                             return 1;
                         })
                         .then(arg("amount", FloatArgumentType.floatArg(0.1f, 20f))
                             .executes(ctx -> {
                                 float amt = FloatArgumentType.getFloat(ctx, "amount");
                                 SpectaCam.cameraController.adjustZoom(-amt);
+                                sendZoomFeedback(ctx.getSource());
                                 return 1;
                             })
                         )
@@ -201,12 +205,14 @@ public class SpectaCamCommand {
                     .then(lit("out")
                         .executes(ctx -> {
                             SpectaCam.cameraController.adjustZoom(1f);
+                            sendZoomFeedback(ctx.getSource());
                             return 1;
                         })
                         .then(arg("amount", FloatArgumentType.floatArg(0.1f, 20f))
                             .executes(ctx -> {
                                 float amt = FloatArgumentType.getFloat(ctx, "amount");
                                 SpectaCam.cameraController.adjustZoom(amt);
+                                sendZoomFeedback(ctx.getSource());
                                 return 1;
                             })
                         )
@@ -217,15 +223,18 @@ public class SpectaCamCommand {
                 .then(lit("status")
                     .executes(ctx -> {
                         boolean active = SpectaCam.cameraController.isActive();
-                        String target = SpectaCam.cameraController.getTargetName();
-                        String mode   = SpectaCam.cameraController.getMode().getDisplayName();
-                        float  radius = SpectaCam.cameraController.getOrbitRadius();
+                        boolean idle   = SpectaCam.cameraController.isIdle();
+                        String target  = SpectaCam.cameraController.getTargetName();
+                        String mode    = SpectaCam.cameraController.getMode().getDisplayName();
+                        float  dist    = SpectaCam.cameraController.getThirdPersonDistance();
+                        float  radius  = SpectaCam.cameraController.getOrbitRadius();
                         ctx.getSource().sendFeedback(SpectaCamText.lit(
                             "§b[SpectaCam Status]§r\n" +
-                            "  Active : " + active + "\n" +
-                            "  Target : " + (target != null ? target : "none") + "\n" +
-                            "  Mode   : " + mode + "\n" +
-                            "  Radius : " + String.format("%.1f", radius)
+                            "  Active   : " + active + (idle ? " (idle)" : "") + "\n" +
+                            "  Target   : " + (target != null ? target : "none") + "\n" +
+                            "  Mode     : " + mode + "\n" +
+                            "  3P Dist  : " + String.format(Locale.ROOT, "%.1f", dist) + "\n" +
+                            "  Orbit R  : " + String.format(Locale.ROOT, "%.1f", radius)
                         ));
                         return 1;
                     })
@@ -249,5 +258,12 @@ public class SpectaCamCommand {
         //?} else {
         /*ClientCommandManager.DISPATCHER.register(tree);*/
         //?}
+    }
+
+    private static void sendZoomFeedback(FabricClientCommandSource source) {
+        float dist   = SpectaCam.cameraController.getThirdPersonDistance();
+        float radius = SpectaCam.cameraController.getOrbitRadius();
+        source.sendFeedback(SpectaCamText.lit(String.format(
+            Locale.ROOT, "§b[SpectaCam]§r Zoom updated (3P=%.1f, Orbit=%.1f)", dist, radius)));
     }
 }

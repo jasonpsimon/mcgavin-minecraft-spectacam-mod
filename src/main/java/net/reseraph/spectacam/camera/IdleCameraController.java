@@ -52,12 +52,14 @@ public class IdleCameraController {
      * an instant elevator jump when the target is lost.
      */
     //? if >=26 {
-    /*public void initAt(Vec3 worldPos) {*/
+    /*public void initAt(Vec3 worldPos, float initialYaw) {*/
     //?} else {
-    public void initAt(Vec3d worldPos) {
+    public void initAt(Vec3d worldPos, float initialYaw) {
     //?}
         if (!initialized) {
             pos = worldPos;
+            yaw = SpectatorCameraController.wrapDegrees(initialYaw);
+            targetYaw = yaw;
             initialized = true;
         }
     }
@@ -84,14 +86,14 @@ public class IdleCameraController {
             float range  = Math.max(0.1f, maxDeg - minDeg);
             float delta  = minDeg + RANDOM.nextFloat() * range;
             if (RANDOM.nextBoolean()) delta = -delta;
-            targetYaw = normalizeAngle(yaw + delta);
+            targetYaw = SpectatorCameraController.wrapDegrees(yaw + delta);
             randomizeNextChange();
         }
 
         // Smoothly lerp yaw toward the target
-        float diff = normalizeAngle(targetYaw - yaw);
-        yaw += diff * cfg.idleYawLerpRate * 20f; // scale for smooth feel
-        yaw = normalizeAngle(yaw);
+        float diff = SpectatorCameraController.wrapDegrees(targetYaw - yaw);
+        float yawStep = Math.max(0f, Math.min(1f, cfg.idleYawLerpRate * 20f));
+        yaw = SpectatorCameraController.wrapDegrees(yaw + diff * yawStep);
 
         // Drift forward in the current yaw direction
         double rad = Math.toRadians(yaw);
@@ -119,8 +121,9 @@ public class IdleCameraController {
         pos = new Vec3d(pos.x, newY, pos.z);
         //?}
 
-        // Gently undulate pitch (look slightly up and down over time)
-        pitch = cfg.idlePitchBase + (float)(Math.sin(System.currentTimeMillis() * 0.0005) * cfg.idlePitchOscillation);
+        // Gently undulate pitch (look slightly up and down over time), clamped to prevent inversion
+        float rawPitch = cfg.idlePitchBase + (float)(Math.sin(System.currentTimeMillis() * 0.0005) * cfg.idlePitchOscillation);
+        pitch = Math.max(-89f, Math.min(89f, rawPitch));
     }
 
     public void reset() {
@@ -131,15 +134,9 @@ public class IdleCameraController {
     private void randomizeNextChange() {
         // Interval configurable via config (idleDirectionChangeMinSec/MaxSec)
         SpectaCamConfig cfg = SpectaCamConfig.get();
-        int minTicks = Math.max(20, Math.round(cfg.idleDirectionChangeMinSec * 20f));
-        int maxTicks = Math.max(minTicks + 1, Math.round(cfg.idleDirectionChangeMaxSec * 20f));
+        int minTicks = Math.max(20, Math.min(72000, Math.round(cfg.idleDirectionChangeMinSec * 20f)));
+        int maxTicks = Math.max(minTicks + 1, Math.min(72001, Math.round(cfg.idleDirectionChangeMaxSec * 20f)));
         ticksUntilDirectionChange = minTicks + RANDOM.nextInt(maxTicks - minTicks);
-    }
-
-    private float normalizeAngle(float angle) {
-        while (angle > 180f)  angle -= 360f;
-        while (angle < -180f) angle += 360f;
-        return angle;
     }
 
     //? if >=26 {
