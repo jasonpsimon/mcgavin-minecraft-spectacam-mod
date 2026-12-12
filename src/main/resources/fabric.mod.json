@@ -7,7 +7,11 @@
   "authors": [
     "Reseraph"
   ],
-  "contact": {},
+  "contact": {
+    "homepage": "https://github.com/jasonpsimon/mcgavin-minecraft-spectacam-mod",
+    "sources": "https://github.com/jasonpsimon/mcgavin-minecraft-spectacam-mod",
+    "issues": "https://github.com/jasonpsimon/mcgavin-minecraft-spectacam-mod/issues"
+  },
   "license": "MIT",
   "environment": "client",
   "entrypoints": {
@@ -19,7 +23,7 @@
     "spectacam.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.15.0",
+    "fabricloader": "${loader_compat}",
     "minecraft": "${mc_compat}",
     "java": ">=${java_major}",
     "fabric-api": "*"

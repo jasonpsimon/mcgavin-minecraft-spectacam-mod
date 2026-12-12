@@ -1,7 +1,11 @@
 .gradle/
 build/
+run/
 *.class
 *.log
 .idea/
 *.iml
+.vscode/
+.DS_Store
+Thumbs.db
 out/

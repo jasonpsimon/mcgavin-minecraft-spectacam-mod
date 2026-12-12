@@ -1,30 +1,46 @@
 # SpectaCam
 
-A Fabric 1.21.x client-side mod that locks your camera onto a named player with configurable modes — then gracefully drifts into a slow creative idle fly when the target is offline or dead.
+A multi-version Fabric client-side mod (Minecraft **1.18.2 – 26.1.2**) that locks your camera onto a named player with configurable modes — then gracefully drifts into a slow creative idle fly when the target is offline or dead.
 
 ---
 
-## Requirements
+## Supported Versions & Requirements
 
-| Dependency    | Version  |
-|---------------|----------|
-| Minecraft     | 1.21.4   |
-| Fabric Loader | 0.16.9+  |
-| Fabric API    | 0.110.0+ |
-| Java          | 21+      |
+SpectaCam uses [Stonecutter](https://stonecutter.kikugie.dev/) to build 10 version-specific Fabric JARs from a single codebase:
+
+| Target Build | Minecraft Compatibility | Fabric Loader | Java |
+|--------------|-------------------------|---------------|------|
+| `1.18.2`     | `1.18.2`                | `>=0.16.9`    | 17+  |
+| `1.19.2`     | `1.19.1 – 1.19.2`       | `>=0.16.9`    | 17+  |
+| `1.19.4`     | `1.19.3 – 1.19.4`       | `>=0.16.9`    | 17+  |
+| `1.20.1`     | `1.20.0 – 1.20.1`       | `>=0.16.9`    | 17+  |
+| `1.20.4`     | `1.20.2 – 1.20.4`       | `>=0.16.9`    | 17+  |
+| `1.20.6`     | `1.20.5 – 1.20.6`       | `>=0.16.9`    | 21+  |
+| `1.21.1`     | `1.21.0 – 1.21.1`       | `>=0.16.9`    | 21+  |
+| `1.21.4`     | `1.21.2 – 1.21.8`       | `>=0.16.9`    | 21+  |
+| `1.21.11`    | `1.21.11`               | `>=0.16.9`    | 21+  |
+| `26.1.2`     | `26.1.x` (unobfuscated) | `>=0.19.0`    | 25+  |
+
+Fabric API for the matching Minecraft version is required on the client.
 
 ---
 
 ## Building
 
+Build all 10 targets at once with Stonecutter (Gradle Foojay auto-provisions JDK 17 / 21 / 25 as needed):
+
 ```bash
-./gradlew build
+./gradlew chiseledBuild
 ```
 
-The compiled JAR will be in `build/libs/spectacam-1.0.0.jar`.
+Or build a single target (e.g. `1.21.4`):
 
-> **Note:** Verify that `gradle.properties` has the correct `yarn_mappings` and `fabric_version` for
-> your exact MC version before building. Check https://fabricmc.net/develop/ for the latest values.
+```bash
+./gradlew :1.21.4:build
+```
+
+Compiled JARs are output to `versions/<mc_version>/build/libs/spectacam-<mod_version>+mc<mc_version>.jar`.
+Per-version dependency pins live in `versions/<mc_version>/gradle.properties`.
 
 ---
 
@@ -148,6 +164,26 @@ Edit `.minecraft/config/spectacam.json`. A fresh file is written with defaults o
 ---
 
 ## Changelog
+
+### 1.16.1
+- Fixed: enforce UTF-8 encoding in `JavaCompile` and `processResources` so `§` Minecraft formatting codes are never corrupted on JDK 17 / non-UTF-8 locales.
+- Fixed: tightened `1.19.2` target `mc_compat` to `>=1.19.1 <1.19.3` (prevents `NoSuchMethodError` on MC `1.19.0`).
+- Fixed: `/spectacam zoom in|out <amount>` now applies the exact block delta instead of multiplying by `zoomStep`.
+- Fixed: `startSpectating` validates connection and non-blank target before mutating controller state; `IdleCameraController` uses a tick counter instead of wall-clock time so pausing doesn't jump wave phase.
+- Fixed: camera state cleanup, third-person math, config resilience, and multi-version metadata (PR #1).
+- Added: GitHub Actions CI building all 10 Stonecutter targets and updated multi-version README.
+
+### 1.16.0
+- Upgraded to Gradle 9 and added unobfuscated Minecraft `26.1.2` (JDK 25) support.
+
+### 1.15.1
+- Added `1.18.2`, `1.19.2`, and `1.21.11` Stonecutter targets.
+
+### 1.15.0
+- Migrated to Stonecutter multi-version build supporting 6 Minecraft targets from a single source tree.
+
+### 1.14.2 – 1.14.3
+- Fixed spectator jitter via per-frame `tickDelta` interpolation and stripped duplicate `[SpectaCam]` HUD prefixes.
 
 ### 1.14.1
 - Fixed: target player going invisible in THIRD_PERSON and ORBIT modes. Minecraft was culling the camera-focused entity because its internal `thirdPerson` flag stayed false even though SpectaCam had pulled the camera away from the target's eye. CameraMixin now writes that flag to match SpectaCam's mode after every camera update.

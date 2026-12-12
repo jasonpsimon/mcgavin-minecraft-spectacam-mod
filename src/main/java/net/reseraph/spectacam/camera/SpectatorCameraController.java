@@ -520,22 +520,24 @@ public class SpectatorCameraController {
      * Finally sets the camera target so the controller begins tracking.
      */
     public void startSpectating(String name) {
-        //? if >=26 {
-        /*Minecraft client = Minecraft.getInstance();*/
-        //?} else {
-        MinecraftClient client = MinecraftClient.getInstance();
-        //?}
-        setTarget(name);
+        if (name == null || name.isBlank()) {
+            return;
+        }
+        String trimmed = name.trim();
 
         //? if >=26 {
-        /*if (client == null || client.getConnection() == null || client.player == null) {
+        /*Minecraft client = Minecraft.getInstance();
+        if (client == null || client.getConnection() == null || client.player == null) {
             return;
         }*/
         //?} else {
+        MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.getNetworkHandler() == null || client.player == null) {
             return;
         }
         //?}
+
+        setTarget(trimmed);
 
         // Step 1 — ensure we're in spectator mode. Server decides if we have perms.
         //? if >=26 {
@@ -550,10 +552,10 @@ public class SpectatorCameraController {
                 SpectaCam.LOGGER.warn("[SpectaCam] /gamemode dispatch failed: {}", e.getMessage());
                 sendHUD(client, "§cfailed to send /gamemode command");
             }
-            pendingSpectateName  = name;
+            pendingSpectateName  = trimmed;
             pendingSpectateTicks = 5;
         } else {
-            dispatchSpectateCommand(client, name);
+            dispatchSpectateCommand(client, trimmed);
         }*/
         //?} else {
         GameMode gm = (client.interactionManager != null)
@@ -575,11 +577,11 @@ public class SpectatorCameraController {
             }
             // Queue /spectate a few ticks later to give the server time to
             // apply the gamemode change.
-            pendingSpectateName  = name;
+            pendingSpectateName  = trimmed;
             pendingSpectateTicks = 5;
         } else {
             // Already in spectator — dispatch /spectate immediately.
-            dispatchSpectateCommand(client, name);
+            dispatchSpectateCommand(client, trimmed);
         }
         //?}
     }
@@ -739,13 +741,22 @@ public class SpectatorCameraController {
     }
 
     /**
+     * Adjust zoom in units of {@code cfg.zoomStep}.
      * delta < 0 → zoom in (closer), delta > 0 → zoom out (further)
      */
     public void adjustZoom(float delta) {
+        adjustZoomBlocks(delta * SpectaCamConfig.get().zoomStep);
+    }
+
+    /**
+     * Adjust zoom by an exact block distance delta (used by explicit
+     * `/spectacam zoom in|out <amount>` commands).
+     */
+    public void adjustZoomBlocks(float blockDelta) {
+        if (!Float.isFinite(blockDelta)) return;
         SpectaCamConfig cfg = SpectaCamConfig.get();
-        float step = cfg.zoomStep;
-        thirdPersonDistance = Math.max(2f, Math.min(20f, thirdPersonDistance + delta * step));
-        orbit.adjustRadius(delta * step);
+        thirdPersonDistance = Math.max(2f, Math.min(20f, thirdPersonDistance + blockDelta));
+        orbit.adjustRadius(blockDelta);
         // Keep config in sync so /spectacam config save persists zoom changes
         cfg.thirdPersonDistance = thirdPersonDistance;
         cfg.orbitRadius = orbit.getRadius();
