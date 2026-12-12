@@ -35,6 +35,7 @@ public class IdleCameraController {
     private float pitch = 25f;
 
     private int ticksUntilDirectionChange = 0;
+    private long elapsedTicks = 0L;
 
     private boolean initialized = false;
 
@@ -103,16 +104,16 @@ public class IdleCameraController {
             Math.cos(rad) * cfg.idleMoveSpeed
         );
 
-        // Gently oscillate height. We deliberately do NOT clamp Y to
-        // [heightMin..heightMax] here — clamping would cause the camera to
-        // snap up to heightMin on the first idle tick whenever the target
-        // was lost at ground level, which defeats the "rubbery rise"
-        // transition. Instead, the 0.5%/tick lerp carries Y smoothly toward
-        // the cruise midpoint over ~20–30 seconds, regardless of where idle
-        // was seeded.
+        // Gently oscillate height using a tick counter (20 ticks/sec) so pausing
+        // the client does not cause an abrupt wave-phase jump on resume. We
+        // deliberately do NOT clamp Y to [heightMin..heightMax] here — clamping
+        // would cause the camera to snap up to heightMin on the first idle tick
+        // whenever the target was lost at ground level, which defeats the
+        // "rubbery rise" transition.
+        elapsedTicks++;
         float heightMin = cfg.idleHeightMin;
         float heightMax = cfg.idleHeightMax;
-        double heightOffset = Math.sin(System.currentTimeMillis() * 0.0003) * cfg.idleHeightOscillation;
+        double heightOffset = Math.sin(elapsedTicks * 0.015) * cfg.idleHeightOscillation;
         double targetY = heightMin + (heightMax - heightMin) * 0.5 + heightOffset;
         double newY = pos.y + (targetY - pos.y) * 0.005;
         //? if >=26 {
@@ -122,12 +123,13 @@ public class IdleCameraController {
         //?}
 
         // Gently undulate pitch (look slightly up and down over time), clamped to prevent inversion
-        float rawPitch = cfg.idlePitchBase + (float)(Math.sin(System.currentTimeMillis() * 0.0005) * cfg.idlePitchOscillation);
+        float rawPitch = cfg.idlePitchBase + (float)(Math.sin(elapsedTicks * 0.025) * cfg.idlePitchOscillation);
         pitch = Math.max(-89f, Math.min(89f, rawPitch));
     }
 
     public void reset() {
         initialized = false;
+        elapsedTicks = 0L;
         randomizeNextChange();
     }
 

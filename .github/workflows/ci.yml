@@ -1,0 +1,32 @@
+name: Build Multi-Version Matrix
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Stonecutter multi-version build (10 MC targets)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 25 (Gradle runtime; Foojay provisions JDK 17/21/25 per target)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build all Stonecutter targets
+        run: ./gradlew build --no-daemon

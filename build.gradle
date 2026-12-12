@@ -1,14 +1,13 @@
 plugins {
     id 'fabric-loom' version "${loom_version}"
     id 'dev.kikugie.stonecutter'
-    id 'maven-publish'
 }
 
 version = "${project.mod_version}+mc${stonecutter.current.version}"
 group = project.maven_group
 
 base {
-    archivesName = "${project.archives_base_name}-mc${stonecutter.current.version}"
+    archivesName = project.archives_base_name
 }
 
 repositories {
@@ -40,28 +39,33 @@ dependencies {
 processResources {
     def mcCompat = project.findProperty('mc_compat') ?: "~${project.minecraft_version}"
     def javaMajor = project.findProperty('deps.java') ?: '21'
+    def loaderCompat = project.findProperty('loader_compat') ?: (javaMajor.toInteger() >= 25 ? '>=0.19.0' : '>=0.16.9')
+    filteringCharset = 'UTF-8'
     inputs.property "version", project.version
     inputs.property "mc_compat", mcCompat
     inputs.property "java_major", javaMajor
+    inputs.property "loader_compat", loaderCompat
     filesMatching(["fabric.mod.json", "spectacam.mixins.json"]) {
         expand "version": project.version,
                "mc_compat": mcCompat,
-               "java_major": javaMajor
+               "java_major": javaMajor,
+               "loader_compat": loaderCompat
     }
 }
 
 def javaMajor = (project.findProperty('deps.java') ?: '21').toInteger()
 
 tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
     it.options.release = javaMajor
 }
 
 java {
     withSourcesJar()
     // Use toolchain for every version so Foojay auto-provisions the correct JDK
-    // per-target (JDK 21 for MC <=1.21.x, JDK 25 for MC 26.x). This sidesteps
-    // the fact that Stonecutter's `//? if >=26` preprocessor directives don't
-    // apply per-version inside a shared centralScript build.gradle.
+    // per-target (JDK 17 for MC <=1.20.4, JDK 21 for 1.20.6–1.21.x, JDK 25 for MC 26.x).
+    // This sidesteps the fact that Stonecutter's `//? if >=26` preprocessor directives
+    // don't apply per-version inside a shared centralScript build.gradle.
     toolchain {
         languageVersion = JavaLanguageVersion.of(javaMajor)
     }

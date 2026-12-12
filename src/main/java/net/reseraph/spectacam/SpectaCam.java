@@ -10,7 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * SpectaCam — Spectator camera mod for Minecraft 1.21.x (Fabric).
+ * SpectaCam — Multi-version spectator camera mod for Minecraft 1.18.2–26.1.2 (Fabric).
  *
  * Tracks a named player with configurable camera modes:
  *   FIRST_PERSON  — camera at the target's eye position

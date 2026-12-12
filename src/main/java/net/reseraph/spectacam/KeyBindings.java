@@ -27,8 +27,8 @@ import java.util.Locale;
  *   -        — zoom out (increase distance / orbit radius)
  *   F8       — clear target / stop spectating
  *
- * MC 1.21.11 swapped KeyBinding's 4th ctor arg from `String category` to a
- * `KeyBinding.Category` enum produced via `Category.create(String)`.
+ * MC 1.21.9+ swapped KeyBinding's 4th ctor arg from `String category` to a
+ * `KeyBinding.Category` record produced via `Category.create(Identifier)`.
  * MC 26.x renamed the class wholesale to `KeyMapping` (mojmap) and the
  * Category factory to `.register(Identifier)`. Tiny helper `reg()` keeps
  * the four registration sites free of directive noise.
@@ -146,9 +146,15 @@ public class KeyBindings {
     //?}
 
     private static String formatZoom() {
-        if (SpectaCam.cameraController.getMode() == CameraMode.THIRD_PERSON) {
+        CameraMode mode = SpectaCam.cameraController.getMode();
+        if (mode == CameraMode.THIRD_PERSON) {
             return String.format(Locale.ROOT, "d=%.1f", SpectaCam.cameraController.getThirdPersonDistance());
         }
-        return String.format(Locale.ROOT, "r=%.1f", SpectaCam.cameraController.getOrbitRadius());
+        if (mode == CameraMode.ORBIT) {
+            return String.format(Locale.ROOT, "r=%.1f", SpectaCam.cameraController.getOrbitRadius());
+        }
+        return String.format(Locale.ROOT, "d=%.1f, r=%.1f",
+            SpectaCam.cameraController.getThirdPersonDistance(),
+            SpectaCam.cameraController.getOrbitRadius());
     }
 }

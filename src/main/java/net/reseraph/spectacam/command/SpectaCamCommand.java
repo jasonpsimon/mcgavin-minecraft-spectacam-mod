@@ -196,7 +196,7 @@ public class SpectaCamCommand {
                         .then(arg("amount", FloatArgumentType.floatArg(0.1f, 20f))
                             .executes(ctx -> {
                                 float amt = FloatArgumentType.getFloat(ctx, "amount");
-                                SpectaCam.cameraController.adjustZoom(-amt);
+                                SpectaCam.cameraController.adjustZoomBlocks(-amt);
                                 sendZoomFeedback(ctx.getSource());
                                 return 1;
                             })
@@ -211,7 +211,7 @@ public class SpectaCamCommand {
                         .then(arg("amount", FloatArgumentType.floatArg(0.1f, 20f))
                             .executes(ctx -> {
                                 float amt = FloatArgumentType.getFloat(ctx, "amount");
-                                SpectaCam.cameraController.adjustZoom(amt);
+                                SpectaCam.cameraController.adjustZoomBlocks(amt);
                                 sendZoomFeedback(ctx.getSource());
                                 return 1;
                             })
