@@ -30,7 +30,7 @@ Fabric API for the matching Minecraft version is required on the client.
 Build all 10 targets at once with Stonecutter (Gradle Foojay auto-provisions JDK 17 / 21 / 25 as needed):
 
 ```bash
-./gradlew chiseledBuild
+./gradlew build
 ```
 
 Or build a single target (e.g. `1.21.4`):
@@ -167,7 +167,7 @@ Edit `.minecraft/config/spectacam.json`. A fresh file is written with defaults o
 
 ### 1.16.1
 - Fixed: enforce UTF-8 encoding in `JavaCompile` and `processResources` so `§` Minecraft formatting codes are never corrupted on JDK 17 / non-UTF-8 locales.
-- Fixed: tightened `1.19.2` target `mc_compat` to `>=1.19.1 <1.19.3` (prevents `NoSuchMethodError` on MC `1.19.0`).
+- Fixed: tightened `1.19.2` target `mc_compat` to `>=1.19.1 <1.19.3` (prevents `NoSuchMethodError` on MC `1.19.0`) and raised minimum Fabric Loader requirement to `>=0.16.9` (`>=0.19.0` on MC `26.1.x`).
 - Fixed: `/spectacam zoom in|out <amount>` now applies the exact block delta instead of multiplying by `zoomStep`.
 - Fixed: `startSpectating` validates connection and non-blank target before mutating controller state; `IdleCameraController` uses a tick counter instead of wall-clock time so pausing doesn't jump wave phase.
 - Fixed: camera state cleanup, third-person math, config resilience, and multi-version metadata (PR #1).
